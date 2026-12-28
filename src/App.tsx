@@ -233,7 +233,22 @@ function Root() {
   };
   const scan = async () => {
     sheet(null);
-    try { await review(await native.scan(50), true); } catch { toast('الماسح غير متاح. تأكد من تحديث خدمات Google Play'); }
+    // على أندرويد تنزّل خدمات Google أداة المسح في أول استخدام
+    const slow = setTimeout(() => toast('جارٍ تجهيز الماسح، أول مرة تحتاج إنترنت'), 900);
+    try {
+      const pages = await native.scan(50).finally(() => clearTimeout(slow));
+      await review(pages, true);
+    } catch {
+      sheet(
+        <>
+          <Title t="الماسح غير جاهز" sub="تأكد من الإنترنت ومن تحديث خدمات Google Play ثم حاول مرة أخرى، أو صوّر المستند بالكاميرا وحوّل الصور إلى PDF من هنا." />
+          <Group style={{ backgroundColor: c.soft, marginBottom: 6 }}>
+            <Row first icon="scan" label="حاول مرة أخرى" onPress={scan} />
+            <Row icon="image" label="اختيار صور وتحويلها إلى PDF" onPress={photos} />
+          </Group>
+        </>,
+      );
+    }
   };
   const photos = async () => {
     const r = await DocumentPicker.getDocumentAsync({ type: 'image/*', multiple: true, copyToCacheDirectory: true }).catch(() => null);
