@@ -44,7 +44,6 @@ export const Engine = forwardRef<EngineRef, { onMsg: (m: Msg) => void; bg: strin
       contentInsetAdjustmentBehavior="never"
       automaticallyAdjustContentInsets={false}
       textZoom={100}
-      dataDetectorTypes="none"
       showsVerticalScrollIndicator={false}
     />
   );
