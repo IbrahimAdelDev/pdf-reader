@@ -5,6 +5,7 @@ const read = f => fs.readFileSync(path.join(dir, f), 'utf8');
 const safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 const html = read('reader.html')
   .replace('/*PDFJS*/', () => safe(read('pdf.min.js')))
+  .replace('/*PDFLIB*/', () => safe(read('pdf-lib.min.js')))
   .replace('"WORKER"', () => safe(JSON.stringify(read('pdf.worker.min.js'))));
 const ascii = JSON.stringify(html).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const v = crypto.createHash('md5').update(html).digest('hex').slice(0, 8);
