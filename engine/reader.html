@@ -66,6 +66,8 @@ const redraw=()=>R.pg.forEach(P=>{P.on=0;P.task&&P.task.cancel()});
 let raf=0,pin=null;sc.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!R||!R.doc||pin)return;const c=Math.min(where(),R.pg.length-1);if(c!==R.cur){R.cur=c;sync()}})},{passive:true});
 let rw=0,rh=0;new ResizeObserver(()=>{const w=sc.clientWidth,h=sc.clientHeight;if(w&&R&&R.doc&&(w!==rw||h!==rh&&horiz())){const c=R.cur;layout();redraw();goTo(c)}rw=w;rh=h}).observe(sc);
 
+/* pdf.js يفك الحروف المدمجة (ﰲ ← في) قبل ترتيب السطر العربي فتنعكس. نؤجل الفك إلى ما بعد الترتيب. */
+async function textOf(page){const t=await page.getTextContent({disableNormalization:true});for(const x of t.items)if(x.str&&/[\u00c0-\u024f\ufb00-\ufdff\ufe70-\ufeff]/.test(x.str))x.str=x.str.normalize('NFKC');return t}
 async function draw(i){
   const r=R,P=r.pg[i];if(P.on===P.w)return;P.on=P.w;const w=P.w,live=()=>R===r&&P.on===w;
   try{
@@ -74,7 +76,7 @@ async function draw(i){
     if(Math.abs(a-P.a)>.002){const o=P.el.offsetHeight;P.a=a;layout();if(P.w!==w){P.on=0;return draw(i)}if(!horiz()&&i<r.cur)sc.scrollTop+=P.el.offsetHeight-o}
     const s=w/v1.width,k=Math.min(Math.max(devicePixelRatio||1,1.5),3,Math.sqrt(7e6/(w*w*a))),vp=page.getViewport({scale:s*k}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;P.task=page.render({canvasContext:c.getContext('2d'),viewport:vp});await P.task.promise;if(!live())return;
-    const tc=await page.getTextContent();if(!live())return;
+    const tc=await textOf(page);if(!live())return;
     const tl=document.createElement('div');tl.className='tl';tl.style.setProperty('--scale-factor',s);const divs=[];
     P.el.replaceChildren(c,tl);await lib.renderTextLayer({textContentSource:tc,container:tl,viewport:page.getViewport({scale:s}),textDivs:divs}).promise;if(!live())return;
     P.divs=divs;paint(i);drawInk(i);
@@ -111,7 +113,7 @@ sc.addEventListener('click',e=>{if(!R||!R.doc)return;if(tool)return;if(picked())
 
 /* البحث: يتجاهل التشكيل وأشكال الألف والياء والتاء */
 function norm(t){let s='';const m=[];for(let i=0;i<t.length;i++)for(let c of t[i].normalize('NFKC').toLowerCase()){if(/[\u064b-\u065f\u0670\u0640\u200e\u200f]/.test(c))continue;c=/[أإآٱ]/.test(c)?'ا':c==='ى'?'ي':c==='ة'?'ه':/\s/.test(c)?' ':c;s+=c;m.push(i)}return{s,m}}
-async function text(r,i){if(r.tx[i])return r.tx[i];const c=await(await r.doc.getPage(i+1)).getTextContent();let s='';const m=[];c.items.filter(x=>x.str!==undefined).forEach((it,k)=>{const n=norm(it.str);s+=n.s;n.m.forEach(o=>m.push([k,o]));if(n.s&&!n.s.endsWith(' ')){s+=' ';m.push(null)}});return r.tx[i]={s,m}}
+async function text(r,i){if(r.tx[i])return r.tx[i];const c=await textOf(await r.doc.getPage(i+1));let s='';const m=[];c.items.filter(x=>x.str!==undefined).forEach((it,k)=>{const n=norm(it.str);s+=n.s;n.m.forEach(o=>m.push([k,o]));if(n.s&&!n.s.endsWith(' ')){s+=' ';m.push(null)}});return r.tx[i]={s,m}}
 let fk=0;const count=x=>send('hits',{i:R.hi+1,n:R.hits.length,...x});
 async function find(q){
   const r=R,k=++fk,s=norm(q).s.trim();if(!r||!r.doc)return;r.hits=[];r.hi=-1;r.pg.forEach((_,i)=>paint(i));if(s.length<2)return count({done:false});
@@ -137,6 +139,7 @@ function lens(el,n,w,h,rad){
 /* ===== تقسيم الصفحة إلى جمل بترتيب القراءة الصحيح ===== */
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);let aux=null;
 const AR=/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]/,LT=/[A-Za-z\u00c0-\u024f]/,cnt=(t,x)=>{let n=0;for(const c of t)if(x.test(c))n++;return n};
+const MK=/[\u064b-\u065f\u0670]/;
 const ABB=/(^|[\s(])([A-Za-z]|[\u0621-\u064a]{1,2}|Dr|Mr|Mrs|Ms|Prof|vs|No|Fig|St|e\.g|i\.e|etc|al)\.$/;
 function segItems(items){
   const lines=[];let L=null;
@@ -152,19 +155,21 @@ function segItems(items){
       const strong=x=>l.rtl?!AR.test(x.s)&&/[A-Za-z0-9\u0660-\u0669]/.test(x.s):AR.test(x.s),other=x=>l.rtl?AR.test(x.s):LT.test(x.s);
       for(let i=0;i<l.it.length;i++)if(strong(l.it[i])){let j=i;for(let q=i+1;q<l.it.length&&!other(l.it[q]);q++)if(strong(l.it[q]))j=q;if(j>i){l.it.splice(i,j-i+1,...l.it.slice(i,j+1).reverse());i=j}}
     }
-    let s='';const m=[];let p=null;
-    for(const x of l.it){if(p&&s&&!/\s$/.test(s)&&!/^\s/.test(x.s)){const g=Math.max(p.x,x.x)-Math.min(p.x+p.w,x.x+x.w);if(g>.14*l.h){s+=' ';m.push(null)}}
+    let s='';const m=[];let p=null;l.it=l.it.filter(x=>x.s.trim()||x.w>.13*l.h);
+    for(const x of l.it){if(p&&s&&!/\s$/.test(s)&&!/^\s/.test(x.s)&&!MK.test(x.s[0])){const g=Math.max(p.x,x.x)-Math.min(p.x+p.w,x.x+x.w);if(g>(MK.test(s[s.length-1])?.24:.14)*l.h){s+=' ';m.push(null)}}
       for(let i=0;i<x.s.length;i++)for(const c of x.s[i].normalize('NFKC')){if(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0000-\u0008]/.test(c))continue;s+=/\s/.test(c)?' ':c;m.push([x.k,i])}p=x}
     if(!s.trim()||/^[\s\d\u0660-\u0669\-–—|•·./]+$/.test(s)&&s.trim().length<8)continue;
-    l.s=s;l.m=m;out.push(l);
+    if(l.rtl)s=s.replace(/\)([^()]*)\(/g,'($1)').replace(/\]([^\[\]]*)\[/g,'[$1]');l.s=s;l.m=m;out.push(l);
   }
-  /* فقرات */
+  /* فقرات: المسافة المعتادة بين السطور وعرض العمود من الصفحة نفسها */
+  const ds=[];for(let i=1;i<out.length;i++){const d=out[i-1].y-out[i].y,h=Math.max(out[i].h,out[i-1].h);if(d>.6*h&&d<3.4*h)ds.push(d/h)}ds.sort((a,b)=>a-b);const nd=ds.length>2?ds[ds.length>>1]:1.5;
+  const colW=l=>Math.max(...out.filter(q=>q.x0<l.x1&&q.x1>l.x0&&Math.abs(q.h-l.h)<.18*l.h).map(q=>q.x1-q.x0));
   const paras=[];let P=null,last=null;
   for(const l of out){
     const end=last&&/[.!?؟:…]["'»)”\]]*\s*$/.test(last.s),dy=last?last.y-l.y:0,big=last&&Math.abs(l.h-last.h)>.18*Math.max(l.h,last.h);
-    const bullet=/^\s*([•▪●◦■\-–]\s|\(?[\d\u0660-\u0669]{1,3}[.)\-]\s)/.test(l.s),jump=last&&(dy<-l.h||dy>1.9*Math.max(l.h,last.h));
-    const short=last&&P&&end&&(last.x1-last.x0)<.82*Math.max(...P.ls.map(q=>q.x1-q.x0),l.x1-l.x0);
-    if(!P||big||bullet||short||l.rtl!==last.rtl||(jump&&(end||dy>0)))paras.push(P={ls:[],s:'',m:[]});
+    const bullet=/^\s*([•▪●◦■\-–]\s|\(?[\d\u0660-\u0669]{1,3}[.)\-]\s)/.test(l.s),jump=last&&(dy<-l.h||dy>1.32*nd*Math.max(l.h,last.h));
+    const lw=last&&(last.x1-last.x0)/colW(last),short=last&&P&&(end&&lw<.82||lw<.6);
+    if(!P||big||bullet||short||l.rtl!==last.rtl&&(end||lw<.8)||(jump&&(end||dy>0)))paras.push(P={ls:[],s:'',m:[]});
     if(P.s){if(!l.rtl&&/[a-z]-\s*$/.test(P.s)&&/^\s*[a-z]/.test(l.s)){const c=P.s.replace(/-\s*$/,'').length;P.s=P.s.slice(0,c);P.m.length=c}else if(!/\s$/.test(P.s)){P.s+=' ';P.m.push(null)}}
     P.s+=l.s;P.m.push(...l.m);P.ls.push(l);last=l;
   }
@@ -179,7 +184,7 @@ function segItems(items){
   });
   return segs;
 }
-async function segsOf(r,i){if(r.sg[i])return r.sg[i];const c=await(await r.doc.getPage(i+1)).getTextContent();return r.sg[i]=segItems(c.items.filter(x=>x.str!==undefined))}
+async function segsOf(r,i){if(r.sg[i])return r.sg[i];const c=await textOf(await r.doc.getPage(i+1));return r.sg[i]=segItems(c.items.filter(x=>x.str!==undefined))}
 function span(P,g,a,b){const by=new Map;for(let i=a;i<Math.min(b,g.m.length);i++){const q=g.m[i];if(!q)continue;const e=by.get(q[0]);e?(e[0]=Math.min(e[0],q[1]),e[1]=Math.max(e[1],q[1])):by.set(q[0],[q[1],q[1]])}const o=[];
   for(const[k,[x,y]]of by){const n=P.divs[k]&&P.divs[k].firstChild;if(!n)continue;try{const g=document.createRange();g.setStart(n,Math.min(x,n.length));g.setEnd(n,Math.min(y+1,n.length));o.push(...rects(g,P.el))}catch{}}return o}
 const pageAt=(x,y)=>{for(let i=Math.max(0,R.cur-3);i<Math.min(R.pg.length,R.cur+4);i++){const b=R.pg[i].el.getBoundingClientRect();if(x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)return{i,b,P:R.pg[i],u:(x-b.left)/b.width,v:(y-b.top)/b.height}}return null};

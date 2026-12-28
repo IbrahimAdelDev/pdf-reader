@@ -15,12 +15,12 @@ struct Say: Record {
 }
 
 final class ReaderError: Exception, @unchecked Sendable {
-  private let message: String
-  init(_ message: String) {
-    self.message = message
+  private let detail: String
+  init(_ detail: String) {
+    self.detail = detail
     super.init()
   }
-  override var reason: String { message }
+  override var reason: String { detail }
 }
 
 final class SayUtterance: AVSpeechUtterance, @unchecked Sendable {
