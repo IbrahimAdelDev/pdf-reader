@@ -1,0 +1,10 @@
+tap الإعدادات -> MISS
+tap عمل نسخة احتياطية -> MISS
+tap صوت القراءة وسرعتها -> MISS
+tap English -> MISS
+tap المكتبة -> MISS
+tap دليل القارئ -> MISS
+tap طريقة العرض -> MISS
+tap داكن -> MISS
+tap ليلي -> MISS
+tap قراءة بالصوت -> MISS
