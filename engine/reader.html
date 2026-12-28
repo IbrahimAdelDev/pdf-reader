@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ar"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src file: blob: data: http://localhost:*; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+:root{--desk:#ebe5e1;--pt:76px;--pb:136px}.dark{--desk:#0c0a0b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--desk);overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#sc{position:absolute;inset:0;overflow:auto;overflow-anchor:none;touch-action:pan-x pan-y;outline:0}
+#fl{display:flex;flex-direction:column;align-items:center;gap:12px;width:max-content;min-width:100%;padding:var(--pt) 0 var(--pb)}
+.pg{position:relative;background:#fff;box-shadow:0 1px 3px #0002,0 8px 26px #0002;margin:0 auto;direction:ltr;flex:none}
+#sc.h{overflow:auto hidden;scroll-snap-type:x mandatory}#sc.h.rtl{direction:rtl}
+#sc.h #fl{flex-direction:row;gap:0;height:100%;width:auto;padding:0;align-items:stretch}
+#sc.h .sl{flex:0 0 100%;overflow:auto;scroll-snap-align:center;scroll-snap-stop:always;display:flex;direction:ltr}#sc.h .pg{margin:auto}
+.pg canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dark .pg canvas{filter:brightness(.88)}
+[data-tint=sepia] .pg{background:#f6e9cf}[data-tint=sepia] .pg canvas{filter:sepia(.42) brightness(.97)}
+[data-tint=night] .pg{background:#171515}[data-tint=night] .pg canvas{filter:invert(.91) hue-rotate(180deg)}
+.tl{position:absolute;inset:0;overflow:hidden;line-height:1;text-align:initial;-webkit-text-size-adjust:none;text-size-adjust:none}
+.tl span,.tl br{position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0;-webkit-user-select:text;user-select:text}.tl ::selection{background:#3a8bff55}
+.hl,.hit{position:absolute;border-radius:3px;pointer-events:none;mix-blend-mode:multiply}[data-tint=night] .hl,[data-tint=night] .hit{mix-blend-mode:normal;opacity:.4}
+.hit{background:#ffd84d}.hit.on{background:#ff9466;box-shadow:0 0 0 2px #ff9466}
+/* لوحات الزجاج على أندرويد: ترسم خلف أزرار React Native مباشرة */
+.gp{position:absolute;pointer-events:none;background:linear-gradient(145deg,#ffffff80,transparent 38%,transparent 70%,#ffffff80),#ffffffa8;box-shadow:inset 0 0 0 .6px #ffffff80,inset 1.4px 1.6px 1px -1px #fff,inset -1.4px -1.6px 1px -1px #fff,0 8px 28px #4a1d1526;backdrop-filter:blur(16px) saturate(1.9);transition:transform .28s,opacity .22s}
+.dark .gp{background:linear-gradient(145deg,#ffffff1f,transparent 38%,transparent 70%,#ffffff1f),#231e20c9;box-shadow:inset 0 0 0 .6px #ffffff26,inset 1.4px 1.6px 1px -1px #ffffff57,inset -1.4px -1.6px 1px -1px #ffffff57,0 8px 28px #0009}
+.solid .gp{background:#fff;backdrop-filter:none!important}.solid.dark .gp{background:#1d1a1b}
+.clean .gp{opacity:0}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs id="lenses"></defs></svg>
+<div id="sc"><div id="fl"></div></div><div id="gl"></div>
+<script>/*PDFJS*/</script>
+<script>
+{
+const $=i=>document.getElementById(i),root=document.documentElement,sc=$('sc'),fl=$('fl'),lib=window.pdfjsLib;
+const send=(t,d)=>{const m=JSON.stringify({t,...d});window.ReactNativeWebView?window.ReactNativeWebView.postMessage(m):parent.postMessage(m,'*')};
+lib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob(["WORKER"],{type:'text/javascript'}));
+let R=null,S={flow:'v'};const COL=['#ffe066','#a8e6a1','#ffb3c1'];
+
+/* فتح الملفات */
+const bytes=url=>new Promise((ok,no)=>{const x=new XMLHttpRequest;x.open('GET',url);x.responseType='arraybuffer';x.onload=()=>x.response&&x.response.byteLength?ok(x.response):no(Error('empty'));x.onerror=()=>no(Error('read'));x.send()});
+let pass=null;
+async function load(url,key){
+  const t=lib.getDocument({data:new Uint8Array(await bytes(url)),isEvalSupported:false});let no;const stop=new Promise((_,r)=>no=r);
+  t.onPassword=(cb,why)=>{pass={cb,no:()=>{no({name:'Cancel'});t.destroy()}};send('password',{key,wrong:why===2})};
+  return Promise.race([t.promise,stop]);
+}
+async function shot(page,w){const v=page.getViewport({scale:1}),vp=page.getViewport({scale:w/v.width}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await page.render({canvasContext:g,viewport:vp,intent:'print'}).promise;const d=c.toDataURL('image/jpeg',.82);c.width=c.height=0;return d}
+
+const horiz=()=>S.flow!=='v';
+function layout(){
+  const w=sc.clientWidth,h=sc.clientHeight;sc.className=horiz()?'h'+(S.flow==='rtl'?' rtl':''):'';
+  for(const P of R.pg){const f=horiz()?Math.min(w-16,(h-24)/P.a):Math.min(w-12,880);P.w=Math.round(f*R.z);P.el.style.width=P.w+'px';P.el.style.height=Math.round(P.w*P.a)+'px'}
+}
+function goTo(i){if(!R||!R.doc)return;i=Math.max(0,Math.min(R.pg.length-1,i|0));if(horiz())sc.scrollLeft=(S.flow==='rtl'?-1:1)*i*sc.clientWidth;else sc.scrollTop=R.pg[i].s.offsetTop-parseFloat(getComputedStyle(fl).paddingTop)+4;R.cur=i;sync()}
+function where(){if(horiz())return Math.round(Math.abs(sc.scrollLeft)/sc.clientWidth);const m=sc.scrollTop+sc.clientHeight*.42;let lo=0,hi=R.pg.length-1;while(lo<hi){const k=(lo+hi+1)>>1;R.pg[k].s.offsetTop<=m?lo=k:hi=k-1}return lo}
+function sync(){send('page',{id:R.id,n:R.cur+1});R.pg.forEach((P,i)=>{const d=Math.abs(i-R.cur);if(d<=2)draw(i);else if(d>4&&P.on){P.task&&P.task.cancel();P.on=0;P.el.querySelectorAll('canvas').forEach(c=>c.width=c.height=0);P.el.replaceChildren();P.divs=null}})}
+const redraw=()=>R.pg.forEach(P=>{P.on=0;P.task&&P.task.cancel()});
+let raf=0,pin=null;sc.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!R||!R.doc||pin)return;const c=Math.min(where(),R.pg.length-1);if(c!==R.cur){R.cur=c;sync()}})},{passive:true});
+let rw=0,rh=0;new ResizeObserver(()=>{const w=sc.clientWidth,h=sc.clientHeight;if(w&&R&&R.doc&&(w!==rw||h!==rh&&horiz())){const c=R.cur;layout();redraw();goTo(c)}rw=w;rh=h}).observe(sc);
+
+async function draw(i){
+  const r=R,P=r.pg[i];if(P.on===P.w)return;P.on=P.w;const w=P.w,live=()=>R===r&&P.on===w;
+  try{
+    const page=await r.doc.getPage(i+1);if(!live())return;
+    const v1=page.getViewport({scale:1}),a=v1.height/v1.width;
+    if(Math.abs(a-P.a)>.002){const o=P.el.offsetHeight;P.a=a;layout();if(P.w!==w){P.on=0;return draw(i)}if(!horiz()&&i<r.cur)sc.scrollTop+=P.el.offsetHeight-o}
+    const s=w/v1.width,k=Math.min(Math.max(devicePixelRatio||1,1.5),3,Math.sqrt(7e6/(w*w*a))),vp=page.getViewport({scale:s*k}),c=document.createElement('canvas');
+    c.width=vp.width;c.height=vp.height;P.task=page.render({canvasContext:c.getContext('2d'),viewport:vp});await P.task.promise;if(!live())return;
+    const tc=await page.getTextContent();if(!live())return;
+    const tl=document.createElement('div');tl.className='tl';tl.style.setProperty('--scale-factor',s);const divs=[];
+    P.el.replaceChildren(c,tl);await lib.renderTextLayer({textContentSource:tc,container:tl,viewport:page.getViewport({scale:s}),textDivs:divs}).promise;if(!live())return;
+    P.divs=divs;paint(i);
+  }catch(e){if((!e||e.name!=='RenderingCancelledException')&&live())P.on=0}
+}
+function paint(i){
+  const P=R&&R.pg[i];if(!P||!P.divs)return;P.el.querySelectorAll('.hl,.hit').forEach(x=>x.remove());
+  const box=(r,cls,bg)=>{const d=document.createElement('div');d.className=cls;d.style.cssText=`left:${r[0]*100}%;top:${r[1]*100}%;width:${r[2]*100}%;height:${r[3]*100}%`+(bg?';background:'+bg:'');P.el.insertBefore(d,P.el.lastChild);return d};
+  for(const h of R.hl)if(h.p===i)for(const r of h.r)box(r,'hl',COL[h.c]);
+  R.hits.forEach((h,n)=>{if(h.p!==i)return;try{const g=document.createRange();g.setStart(P.divs[h.a[0]].firstChild,h.a[1]);g.setEnd(P.divs[h.b[0]].firstChild,h.b[1]+1);for(const q of rects(g,P.el)){const d=box(q,'hit'+(n===R.hi?' on':''));if(n===R.hi)P.hot=d}}catch{}});
+}
+function rects(g,el){const b=el.getBoundingClientRect(),o=[];for(const q of g.getClientRects()){const r=[(q.left-b.left)/b.width,(q.top-b.top)/b.height,q.width/b.width,q.height/b.height].map(v=>+v.toFixed(5));if(r[2]<.002||r[3]>.25||r[1]<0||r[1]>1||r[0]>1)continue;if(!o.some(t=>Math.abs(t[0]-r[0])<.004&&Math.abs(t[1]-r[1])<.004&&Math.abs(t[2]-r[2])<.004))o.push(r)}return o}
+
+/* تحديد النص: يحتفظ بآخر تحديد لأن الضغط على زر أصلي قد يلغيه */
+let selT,held=null;
+const picked=()=>{const s=getSelection();return s.rangeCount&&!s.isCollapsed&&R&&fl.contains(s.anchorNode)&&s.toString().trim()?s:null};
+document.addEventListener('selectionchange',()=>{clearTimeout(selT);const s=picked();if(s)held={g:s.getRangeAt(0).cloneRange(),t:s.toString().trim()};selT=setTimeout(()=>send('sel',{on:!!picked()}),200)});
+
+/* التكبير */
+const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2],gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),lim=z=>Math.max(1,Math.min(5,z));
+function zoom(z,x,y){
+  if(!R||!R.doc)return;z=lim(z);if(Math.abs(z-R.z)<.01)return;
+  let P=R.pg[R.cur];if(!horiz())for(const q of R.pg.slice(Math.max(0,R.cur-3),R.cur+4)){const b=q.el.getBoundingClientRect();if(y>=b.top&&y<=b.bottom)P=q}
+  let b=P.el.getBoundingClientRect();const u=(x-b.left)/b.width,v=(y-b.top)/b.height;
+  R.z=z;layout();b=P.el.getBoundingClientRect();const e=horiz()?P.s:sc;e.scrollLeft+=b.left+u*b.width-x;e.scrollTop+=b.top+v*b.height-y;
+  R.cur=Math.min(where(),R.pg.length-1);sync();send('zoom',{z});
+}
+sc.addEventListener('touchstart',e=>{if(e.touches.length===2&&R&&R.doc){const m=mid(e.touches),t=horiz()?R.pg[R.cur].el:fl,b=t.getBoundingClientRect();pin={d:gap(e.touches),m,t,k:1};t.style.transformOrigin=`${m[0]-b.left}px ${m[1]-b.top}px`}},{passive:true});
+sc.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();pin.k=lim(R.z*gap(e.touches)/pin.d)/R.z;pin.t.style.transform=`scale(${pin.k})`}},{passive:false});
+const endPin=()=>{if(!pin)return;const p=pin;pin=null;p.t.style.transform='';tapAt=0;zoom(R.z*p.k,...p.m)};sc.addEventListener('touchend',endPin);sc.addEventListener('touchcancel',endPin);
+let tapAt=0,tapT;
+sc.addEventListener('click',e=>{if(!R||!R.doc)return;if(picked()){clearTimeout(tapT);tapAt=0;return}const n=e.timeStamp;if(n-tapAt<300){clearTimeout(tapT);tapAt=0;zoom(R.z>1.05?1:2.2,e.clientX,e.clientY)}else{tapAt=n;tapT=setTimeout(()=>send('tap'),300)}});
+
+/* البحث: يتجاهل التشكيل وأشكال الألف والياء والتاء */
+function norm(t){let s='';const m=[];for(let i=0;i<t.length;i++)for(let c of t[i].normalize('NFKC').toLowerCase()){if(/[\u064b-\u065f\u0670\u0640\u200e\u200f]/.test(c))continue;c=/[أإآٱ]/.test(c)?'ا':c==='ى'?'ي':c==='ة'?'ه':/\s/.test(c)?' ':c;s+=c;m.push(i)}return{s,m}}
+async function text(r,i){if(r.tx[i])return r.tx[i];const c=await(await r.doc.getPage(i+1)).getTextContent();let s='';const m=[];c.items.filter(x=>x.str!==undefined).forEach((it,k)=>{const n=norm(it.str);s+=n.s;n.m.forEach(o=>m.push([k,o]));if(n.s&&!n.s.endsWith(' ')){s+=' ';m.push(null)}});return r.tx[i]={s,m}}
+let fk=0;const count=x=>send('hits',{i:R.hi+1,n:R.hits.length,...x});
+async function find(q){
+  const r=R,k=++fk,s=norm(q).s.trim();if(!r||!r.doc)return;r.hits=[];r.hi=-1;r.pg.forEach((_,i)=>paint(i));if(s.length<2)return count({done:false});
+  let any=false;
+  for(let i=0;i<r.pg.length;i++){
+    const T=await text(r,i).catch(()=>({s:'',m:[]}));if(k!==fk||R!==r)return;any=any||!!T.s.trim();let at=-1,seen=0;
+    while((at=T.s.indexOf(s,at+1))>=0&&r.hits.length<500){const a=T.m[at],b=T.m[at+s.length-1];if(a&&b){r.hits.push({p:i,a,b});seen=1}}
+    if(seen){paint(i);if(r.hi<0){const n=r.hits.findIndex(h=>h.p>=r.cur);if(n>=0)step(n)}count()}
+  }
+  if(r.hi<0&&r.hits.length)step(0);count({done:true,image:!any});
+}
+async function step(n){const r=R;if(!r||!r.hits.length)return;const old=r.hits[r.hi];r.hi=(n+r.hits.length)%r.hits.length;const h=r.hits[r.hi],P=r.pg[h.p];count();if(old&&old.p!==h.p)paint(old.p);if(h.p!==r.cur)goTo(h.p);const m=r.hi;for(let t=0;t<80&&!P.divs;t++)await new Promise(q=>setTimeout(q,50));if(R!==r||r.hi!==m)return;P.hot=null;paint(h.p);P.hot&&P.hot.scrollIntoView({block:'center',inline:'nearest'})}
+
+/* انكسار الزجاج عند الحواف (Chromium فقط) */
+function lens(el,n,w,h,rad){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),d=x.createImageData(w,h),r=Math.min(rad,h/2),B=16;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const px=i+.5-w/2,py=j+.5-h/2,qx=Math.abs(px)-(w/2-r),qy=Math.abs(py)-(h/2-r);let nx=0,ny=0,s;if(qx>0&&qy>0){const l=Math.hypot(qx,qy);nx=qx/l;ny=qy/l;s=r-l}else if(qx>qy){nx=1;s=r-qx}else{ny=1;s=r-qy}
+    const f=s<0||s>B?0:Math.pow(1-s/B,2),o=(j*w+i)*4;d.data[o]=128-Math.sign(px)*nx*f*127;d.data[o+1]=128-Math.sign(py)*ny*f*127;d.data[o+2]=128;d.data[o+3]=255}
+  x.putImageData(d,0,0);$('lenses').insertAdjacentHTML('beforeend',`<filter id="L${n}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${c.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  el.style.backdropFilter=`blur(6px) url(#L${n}) saturate(1.8)`;
+}
+
+let tq=Promise.resolve();
+window.E={
+  look(o){Object.assign(S,o);root.classList.toggle('dark',!!S.dark);root.classList.toggle('solid',!!S.solid);root.dataset.tint=S.tint;root.style.setProperty('--pt',S.pt+'px');root.style.setProperty('--pb',S.pb+'px');
+    if(R&&R.doc&&R.flow!==S.flow){R.flow=S.flow;const c=R.cur;R.z=1;send('zoom',{z:1});layout();redraw();goTo(c)}},
+  glass(list){$('gl').innerHTML='';$('lenses').innerHTML='';list.forEach((g,i)=>{const d=document.createElement('div');d.className='gp';d.style.cssText=`left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px;border-radius:${g.r}px`;$('gl').append(d);if(g.lens)lens(d,i,Math.round(g.w),Math.round(g.h),g.r)})},
+  clean(on){root.classList.toggle('clean',on)},
+  async probe(key,url){try{const d=await load(url,key),p=await shot(await d.getPage(1),360),pages=d.numPages;d.destroy();send('probe',{key,pages,thumb:p})}catch(e){send('probe',{key,error:e&&e.name==='Cancel'?'cancel':'bad'})}},
+  password(v){const p=pass;pass=null;if(p)v==null?p.no():p.cb(v)},
+  async open(o){
+    E.close();const me=R={id:o.id,doc:null,z:1,cur:o.page-1,flow:S.flow,pg:[],tx:[],hits:[],hi:-1,hl:o.hl||[]};
+    try{
+      const doc=await load(o.url,o.id);if(R!==me)return doc.destroy();me.doc=doc;
+      const v=(await doc.getPage(1)).getViewport({scale:1}),a=v.height/v.width;
+      for(let i=0;i<doc.numPages;i++){const s=document.createElement('div');s.className='sl';s.innerHTML='<div class="pg"></div>';fl.append(s);me.pg.push({s,el:s.firstChild,a,on:0})}
+      if(doc.numPages<=60)await Promise.all(me.pg.map(async(P,i)=>{const q=(await doc.getPage(i+1)).getViewport({scale:1});P.a=q.height/q.width}));
+      if(R!==me)return;send('opened',{id:o.id,pages:doc.numPages});layout();goTo(me.cur);
+      const out=[];(function w(l,n){for(const x of l||[]){out.push({title:x.title,n,dest:x.dest});w(x.items,n+1)}})(await doc.getOutline().catch(()=>null),0);
+      for(const x of out){try{let t=x.dest;if(typeof t==='string')t=await doc.getDestination(t);x.p=typeof t[0]==='number'?t[0]:await doc.getPageIndex(t[0])}catch{x.p=-1}delete x.dest}
+      if(R===me)send('outline',{id:o.id,items:out});
+    }catch(e){if(R===me){R=null;fl.innerHTML='';send('failed',{id:o.id,cancel:!!e&&e.name==='Cancel'})}}
+  },
+  close(){fk++;clearTimeout(tapT);getSelection().removeAllRanges();const r=R;R=null;if(r){r.pg.forEach(P=>P.task&&P.task.cancel());r.doc&&r.doc.destroy()}fl.innerHTML='';sc.scrollTop=sc.scrollLeft=0},
+  go(n){goTo(n-1)},find(q){if(R)find(q)},step(d){if(R)step(R.hi+d)},endFind(){if(!R)return;fk++;R.hits=[];R.hi=-1;R.pg.forEach((_,i)=>paint(i))},
+  zoomBy(d){if(R)zoom(R.z+d,innerWidth/2,innerHeight/3)},
+  mark(c){if(!held||!R)return;const add=[];R.pg.forEach((P,p)=>{if(!P.divs||!held.g.intersectsNode(P.el))return;const r=rects(held.g,P.el);if(r.length)add.push({p,c,r,t:held.t.slice(0,160)})});R.hl.push(...add);add.forEach(h=>paint(h.p));getSelection().removeAllRanges();held=null;send('marked',{id:R.id,add})},
+  copy(){if(held)send('copy',{text:held.t});getSelection().removeAllRanges();held=null},
+  setHl(hl){if(!R)return;R.hl=hl;R.pg.forEach((_,i)=>paint(i))},
+  thumb(i){const r=R;tq=tq.then(async()=>{if(!r||R!==r)return;send('thumb',{id:r.id,i,d:await shot(await r.doc.getPage(i+1),200)})}).catch(()=>{})}
+};
+send('ready');
+}
+</script></body></html>

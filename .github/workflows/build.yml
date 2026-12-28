@@ -1,0 +1,93 @@
+name: Build Android and iPhone
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm run check
+      - run: npx expo prebuild --platform android --no-install
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json', 'app.json') }}
+          restore-keys: gradle-
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          mkdir -p ../out
+          cp app/build/outputs/apk/release/app-release.apk ../out/PDF-Reader.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: android-apk, path: out/PDF-Reader.apk, if-no-files-found: error }
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - name: Use the newest Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build unsigned IPA
+        working-directory: ios
+        run: |
+          set -o pipefail
+          W=$(ls -d *.xcworkspace | head -1)
+          S="${W%.xcworkspace}"
+          xcodebuild -workspace "$W" -scheme "$S" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build \
+            | tee build.log | grep -E "error:|warning: unre|\*\* BUILD" || { tail -80 build.log; exit 1; }
+          mkdir -p Payload ../out
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry ../out/PDF-Reader-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with: { name: iphone-ipa-unsigned, path: out/PDF-Reader-unsigned.ipa, if-no-files-found: error }
+
+  release:
+    needs: [android, ios]
+    # ينشر الأندرويد حتى لو تعثر بناء الآيفون
+    if: ${{ !cancelled() && needs.android.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { path: out, merge-multiple: true }
+      - run: gh release create "build-${{ github.run_number }}" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "PDF Reader ${{ github.run_number }}" --notes "Android APK + unsigned iPhone IPA"
+        env:
+          GH_TOKEN: ${{ github.token }}
