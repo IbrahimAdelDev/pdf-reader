@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { Image, Linking, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { thumbUri } from './fs';
-import { Book, Glass, Group, Icon, inputFont, norm, pagesText, percent, Row, Seg, sizeText, Switch, T, Tap, useUI } from './ui';
+import { Book, Folder, Group, Icon, inputFont, norm, pagesText, percent, Row, SegTabs, sizeText, Switch, T, Tap, useUI } from './ui';
 
-type Acts = { books: Book[]; onOpen: (b: Book) => void; onMore: (b: Book) => void; onAdd: () => void };
+type Acts = { books: Book[]; folders: Folder[]; folder: string | null; onFolder: (id: string | null) => void; onNewFolder: () => void; onEditFolder: (f: Folder) => void; onOpen: (b: Book) => void; onMore: (b: Book) => void; onAdd: () => void };
 const useFrame = () => {
   const { width } = useWindowDimensions();
   const ins = useSafeAreaInsets();
@@ -40,13 +40,19 @@ function Card({ b, w, onOpen, onMore }: { b: Book; w: number } & Pick<Acts, 'onO
 const Grid = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, rowGap: 24 }}>{children}</View>;
 const None = ({ t }: { t: string }) => { const { c } = useUI(); return <T color={c.dim} style={{ textAlign: 'center', padding: 36, width: '100%' }}>{t}</T>; };
 
-export function Library({ books, onOpen, onMore, onAdd }: Acts) {
+export function Library({ books, folders, folder, onFolder, onNewFolder, onEditFolder, onOpen, onMore, onAdd }: Acts) {
   const { c } = useUI();
   const { pad, w } = useFrame();
   const [q, setQ] = useState('');
   const list = useMemo(() => [...books].sort((a, b) => (b.opened || b.added) - (a.opened || a.added)), [books]);
-  const found = q.trim() ? list.filter(b => norm(b.name).includes(norm(q))) : list;
-  const now = !q && list.find(b => b.opened);
+  const found = q.trim() ? list.filter(b => norm(b.name).includes(norm(q)) || b.hl.some(h => h.n && norm(h.n).includes(norm(q)))) : folder ? list.filter(b => b.folder === folder) : list;
+  const now = !q && !folder && list.find(b => b.opened);
+  const here = folders.find(f => f.id === folder);
+  const chip = (id: string | null, t: string, f?: Folder) => (
+    <Tap key={id ?? 'all'} onPress={() => (f && folder === id ? onEditFolder(f) : onFolder(id))} onLongPress={() => f && onEditFolder(f)} accessibilityState={{ selected: folder === id }} style={{ height: 42, borderRadius: 21, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: folder === id ? c.fill : c.group, borderWidth: 1, borderColor: folder === id ? c.fill : c.line }}>
+      {f && <Icon n="folder" size={18} color={folder === id ? '#fff' : c.dim} />}<T size={15} w="600" color={folder === id ? '#fff' : undefined}>{t}</T>{f && folder === id && <Icon n="dots" size={18} color="#fff" />}
+    </Tap>
+  );
   return (
     <ScrollView contentContainerStyle={pad} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
       <H1 t="المكتبة" />
@@ -68,12 +74,19 @@ export function Library({ books, onOpen, onMore, onAdd }: Acts) {
           </View>
         </Tap>
       )}
-      <T size={21} w="700" style={{ marginTop: 26, marginBottom: 12 }}>{q ? 'نتائج البحث' : 'كل الملفات'}</T>
+      {!q && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18, marginTop: 20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 18 }}>
+          {chip(null, 'الكل')}
+          {folders.map(f => chip(f.id, f.name, f))}
+          <Tap onPress={onNewFolder} accessibilityLabel="مجلد جديد" style={{ height: 42, borderRadius: 21, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderStyle: 'dashed', borderColor: c.dim }}><Icon n="plus" size={18} color={c.dim} /><T size={15} color={c.dim}>مجلد</T></Tap>
+        </ScrollView>
+      )}
+      <T size={21} w="700" style={{ marginTop: 20, marginBottom: 12 }}>{q ? 'نتائج البحث' : here ? here.name : 'كل الملفات'}</T>
       <Grid>
         {found.map(b => <Card key={b.id} b={b} w={w} onOpen={onOpen} onMore={onMore} />)}
         {q ? !found.length && <None t="لا يوجد ملف بهذا الاسم" /> : (
           <Tap onPress={onAdd} style={{ width: w, height: w * 1.36, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.dark ? '#6b5f5b' : '#b9a49c', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            <Icon n="plus" color={c.red} size={28} /><T size={15} w="600" color={c.red}>أضف ملف PDF</T>
+            <Icon n="plus" color={c.red} size={28} /><T size={15} w="600" color={c.red}>إضافة أو مسح</T>
           </Tap>
         )}
       </Grid>
@@ -90,22 +103,28 @@ export function Favorites({ books, onOpen, onMore }: Acts) {
     </ScrollView>
   );
 }
-export function SettingsView({ books, onWipe }: { books: Book[]; onWipe: () => void }) {
+export function SettingsView({ books, onWipe, onVoice, onBackup, onRestore }: { books: Book[]; onWipe: () => void; onVoice: () => void; onBackup: () => void; onRestore: () => void }) {
   const { c, s, set } = useUI();
   const { pad } = useFrame();
   return (
     <ScrollView contentContainerStyle={pad} showsVerticalScrollIndicator={false}>
       <H1 t="الإعدادات" />
       <Group>
-        <View style={{ padding: 18, paddingTop: 12, gap: 8 }}><T>المظهر</T><Seg opts={[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']]} v={s.mode} on={mode => set({ mode })} /></View>
+        <View style={{ padding: 18, paddingTop: 12, gap: 8 }}><T>المظهر</T><SegTabs opts={[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']]} v={s.mode} on={mode => set({ mode })} /></View>
         <Row label="تقليل شفافية الزجاج" end={<Switch label="تقليل شفافية الزجاج" v={s.solid} on={() => set({ solid: !s.solid })} />} />
       </Group>
+      <Group><Row first icon="audio" label="صوت القراءة وسرعتها" onPress={onVoice} /></Group>
+      <Group style={{ marginBottom: 10 }}>
+        <Row first icon="save" label="عمل نسخة احتياطية" onPress={onBackup} />
+        <Row icon="load" label="استعادة نسخة احتياطية" onPress={onRestore} />
+      </Group>
+      <T size={14} color={c.dim} style={{ marginHorizontal: 8, marginBottom: 20 }}>النسخة ملف واحد فيه كل ملفاتك وعلاماتها وملاحظاتها. احفظه في Google Drive أو iCloud، واستعده من أي هاتف.</T>
       <Group style={{ marginBottom: 10 }}>
         <Row first label="الملفات" value={String(books.length)} />
         <Row label="المساحة المستخدمة" value={sizeText(books.reduce((a, b) => a + b.size, 0))} />
         <Row danger label="حذف كل الملفات من التطبيق" onPress={onWipe} />
       </Group>
-      <T size={14} color={c.dim} style={{ marginHorizontal: 8, marginBottom: 30 }}>ملفاتك محفوظة على هذا الجهاز فقط. التطبيق يعمل بدون إنترنت ولا يرفع أي ملف.</T>
+      <T size={14} color={c.dim} style={{ marginHorizontal: 8, marginBottom: 30 }}>ملفاتك محفوظة على هذا الجهاز فقط ولا تُرفع إلى أي مكان. الإنترنت مطلوب مرة واحدة لتنزيل لغة الترجمة.</T>
       <View style={{ alignItems: 'flex-start', marginHorizontal: 8 }}>
         <T size={13} color={c.dim}>Project initiated & engineered by</T>
         <T size={15} w="600" accessibilityRole="link" onPress={() => Linking.openURL('https://www.linkedin.com/in/ibrahimadeldev')}>Ibrahim Adel Elkerdawy</T>

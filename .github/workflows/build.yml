@@ -78,10 +78,44 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: iphone-ipa-unsigned, path: out/PDF-Reader-unsigned.ipa, if-no-files-found: error }
 
+  # يفتح التطبيق على أندرويد افتراضي ويمر على المميزات، فلا تُنشر نسخة تقفل عند الفتح
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: cd android && chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash scripts/smoke.sh android/app/build/outputs/apk/release/app-release.apk
+      - name: Keep screenshots on the smoke-out branch
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          [ -d smoke ] || exit 0
+          cd smoke && git init -q -b smoke-out && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "Smoke ${{ github.run_number }}" && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" smoke-out
+
   release:
-    needs: [android, ios]
+    needs: [android, ios, smoke]
     # ينشر الأندرويد حتى لو تعثر بناء الآيفون
-    if: ${{ !cancelled() && needs.android.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.android.result == 'success' && needs.smoke.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

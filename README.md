@@ -4,7 +4,7 @@
 
 ## البناء على GitHub
 
-كل `push` على `main` يشغّل `.github/workflows/build.yml`، وينزل الناتج في صفحة **Releases**:
+كل `push` على `main` يجرّب التطبيق على أندرويد افتراضي، ثم يشغّل `.github/workflows/build.yml`، وينزل الناتج في صفحة **Releases**:
 
 - `PDF-Reader.apk` يثبَّت مباشرة على أي هاتف أندرويد 7 أو أحدث.
 - `PDF-Reader-unsigned.ipa` للآيفون (iOS 16.4 أو أحدث) **غير موقّع**: لا يثبَّت إلا بعد توقيعه بحساب Apple، مثلًا عبر Sideloadly أو AltStore.
@@ -18,6 +18,10 @@
 | `src/App.tsx` | الشاشة الرئيسية، الاستيراد، الحفظ |
 | `src/Library.tsx` | المكتبة والمفضلة والإعدادات |
 | `src/Reader.tsx` | أدوات القارئ |
+| `src/speech.ts`، `src/text.ts` | القراءة بالصوت وتجهيز النص للنطق |
+| `src/Translate.tsx` | الترجمة بتقسيم الشاشة |
+| `src/Tools.tsx` | التقسيم والدمج والمجلدات ومراجعة المسح |
+| `modules/reader-native` | وحدة أصلية (Kotlin وSwift): النطق، الترجمة على الجهاز، الماسح |
 | `src/ui.tsx` | الألوان والزجاج والأيقونات |
 | `engine/reader.html` | عرض الصفحات والبحث والتظليل (pdf.js داخل WebView محلي) |
 
@@ -34,4 +38,4 @@ npm run android   # يحتاج Android SDK
 
 Project initiated & engineered by [Ibrahim Adel Elkerdawy](https://www.linkedin.com/in/ibrahimadeldev), Project Lead · Backend Developer · Web Developer
 
-محرك العرض: [PDF.js](https://github.com/mozilla/pdf.js) من Mozilla برخصة Apache 2.0.
+محرك العرض: [PDF.js](https://github.com/mozilla/pdf.js) من Mozilla برخصة Apache 2.0. تعديل الملفات: [pdf-lib](https://github.com/cantoo-scribe/pdf-lib) برخصة MIT. الترجمة والماسح: Google ML Kit.

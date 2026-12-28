@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src file: blob: data: http://localhost:*; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src file: blob: data: http://localhost:*; img-src data: blob: file: http://localhost:*; font-src data: blob:; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
 :root{--desk:#ebe5e1;--pt:76px;--pb:136px}.dark{--desk:#0c0a0b}
@@ -20,6 +20,13 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--desk);overscroll
 .tl span,.tl br{position:absolute;color:transparent;white-space:pre;cursor:text;transform-origin:0 0;-webkit-user-select:text;user-select:text}.tl ::selection{background:#3a8bff55}
 .hl,.hit{position:absolute;border-radius:3px;pointer-events:none;mix-blend-mode:multiply}[data-tint=night] .hl,[data-tint=night] .hit{mix-blend-mode:normal;opacity:.4}
 .hit{background:#ffd84d}.hit.on{background:#ff9466;box-shadow:0 0 0 2px #ff9466}
+/* الجملة والكلمة أثناء القراءة والترجمة، والملاحظات، والكتابة بالإصبع */
+.sg,.wd{position:absolute;pointer-events:none;border-radius:4px;mix-blend-mode:multiply;background:#ffdfa8;transition:opacity .15s}.wd{background:#ff9f66}
+.dark .sg{background:#ffd48f}[data-tint=night] .sg,[data-tint=night] .wd{mix-blend-mode:normal;opacity:.35}
+.nt{position:absolute;width:20px;height:20px;margin:-14px 0 0 -10px;border-radius:7px 7px 7px 2px;background:#d92d20;color:#fff;pointer-events:none;display:grid;place-items:center;box-shadow:0 1px 4px #0005}.nt::after{content:"";width:10px;height:6px;border:solid #fff;border-width:2px 0}
+.ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.ink path,.box path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#sc.draw{touch-action:none;overflow:hidden!important}#sc.draw .sl{overflow:hidden!important}.draw .tl span{-webkit-user-select:none!important;user-select:none!important}
+.box{position:absolute;border:1.5px dashed #d92d20;border-radius:6px;touch-action:none;z-index:4}.box svg{width:100%;height:100%;overflow:visible;display:block}.box i{position:absolute;right:-15px;bottom:-15px;width:30px;height:30px;border-radius:50%;background:#d92d20;border:3px solid #fff;box-shadow:0 1px 6px #0006;touch-action:none}
 /* لوحات الزجاج على أندرويد: ترسم خلف أزرار React Native مباشرة */
 .gp{position:absolute;pointer-events:none;background:linear-gradient(145deg,#ffffff80,transparent 38%,transparent 70%,#ffffff80),#ffffffa8;box-shadow:inset 0 0 0 .6px #ffffff80,inset 1.4px 1.6px 1px -1px #fff,inset -1.4px -1.6px 1px -1px #fff,0 8px 28px #4a1d1526;backdrop-filter:blur(16px) saturate(1.9);transition:transform .28s,opacity .22s}
 .dark .gp{background:linear-gradient(145deg,#ffffff1f,transparent 38%,transparent 70%,#ffffff1f),#231e20c9;box-shadow:inset 0 0 0 .6px #ffffff26,inset 1.4px 1.6px 1px -1px #ffffff57,inset -1.4px -1.6px 1px -1px #ffffff57,0 8px 28px #0009}
@@ -29,6 +36,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--desk);overscroll
 <svg width="0" height="0" style="position:absolute"><defs id="lenses"></defs></svg>
 <div id="sc"><div id="fl"></div></div><div id="gl"></div>
 <script>/*PDFJS*/</script>
+<script>/*PDFLIB*/</script>
 <script>
 {
 const $=i=>document.getElementById(i),root=document.documentElement,sc=$('sc'),fl=$('fl'),lib=window.pdfjsLib;
@@ -58,6 +66,8 @@ const redraw=()=>R.pg.forEach(P=>{P.on=0;P.task&&P.task.cancel()});
 let raf=0,pin=null;sc.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(!R||!R.doc||pin)return;const c=Math.min(where(),R.pg.length-1);if(c!==R.cur){R.cur=c;sync()}})},{passive:true});
 let rw=0,rh=0;new ResizeObserver(()=>{const w=sc.clientWidth,h=sc.clientHeight;if(w&&R&&R.doc&&(w!==rw||h!==rh&&horiz())){const c=R.cur;layout();redraw();goTo(c)}rw=w;rh=h}).observe(sc);
 
+/* pdf.js يفك الحروف المدمجة (ﰲ ← في) قبل ترتيب السطر العربي فتنعكس. نؤجل الفك إلى ما بعد الترتيب. */
+async function textOf(page){const t=await page.getTextContent({disableNormalization:true});for(const x of t.items)if(x.str&&/[\u00c0-\u024f\ufb00-\ufdff\ufe70-\ufeff]/.test(x.str))x.str=x.str.normalize('NFKC');return t}
 async function draw(i){
   const r=R,P=r.pg[i];if(P.on===P.w)return;P.on=P.w;const w=P.w,live=()=>R===r&&P.on===w;
   try{
@@ -66,16 +76,17 @@ async function draw(i){
     if(Math.abs(a-P.a)>.002){const o=P.el.offsetHeight;P.a=a;layout();if(P.w!==w){P.on=0;return draw(i)}if(!horiz()&&i<r.cur)sc.scrollTop+=P.el.offsetHeight-o}
     const s=w/v1.width,k=Math.min(Math.max(devicePixelRatio||1,1.5),3,Math.sqrt(7e6/(w*w*a))),vp=page.getViewport({scale:s*k}),c=document.createElement('canvas');
     c.width=vp.width;c.height=vp.height;P.task=page.render({canvasContext:c.getContext('2d'),viewport:vp});await P.task.promise;if(!live())return;
-    const tc=await page.getTextContent();if(!live())return;
+    const tc=await textOf(page);if(!live())return;
     const tl=document.createElement('div');tl.className='tl';tl.style.setProperty('--scale-factor',s);const divs=[];
     P.el.replaceChildren(c,tl);await lib.renderTextLayer({textContentSource:tc,container:tl,viewport:page.getViewport({scale:s}),textDivs:divs}).promise;if(!live())return;
-    P.divs=divs;paint(i);
+    P.divs=divs;paint(i);drawInk(i);
   }catch(e){if((!e||e.name!=='RenderingCancelledException')&&live())P.on=0}
 }
 function paint(i){
-  const P=R&&R.pg[i];if(!P||!P.divs)return;P.el.querySelectorAll('.hl,.hit').forEach(x=>x.remove());
-  const box=(r,cls,bg)=>{const d=document.createElement('div');d.className=cls;d.style.cssText=`left:${r[0]*100}%;top:${r[1]*100}%;width:${r[2]*100}%;height:${r[3]*100}%`+(bg?';background:'+bg:'');P.el.insertBefore(d,P.el.lastChild);return d};
-  for(const h of R.hl)if(h.p===i)for(const r of h.r)box(r,'hl',COL[h.c]);
+  const P=R&&R.pg[i];if(!P||!P.divs)return;P.el.querySelectorAll('.hl,.hit,.nt,.sg,.wd').forEach(x=>x.remove());
+  const box=(r,cls,bg)=>{const d=document.createElement('div');d.className=cls;d.style.cssText=`left:${r[0]*100}%;top:${r[1]*100}%;width:${r[2]*100}%;height:${r[3]*100}%`+(bg?';background:'+bg:'');P.el.insertBefore(d,P.el.querySelector('.tl'));return d};
+  for(const h of R.hl)if(h.p===i){for(const r of h.r)box(r,'hl',COL[h.c]);if(h.n){const r=h.r[0],d=box([r[0]+r[2],r[1],0,0],'nt');d.style.width=d.style.height='';}}
+  const F=R.fo;if(F&&F.i===i&&R.sg[i]&&R.sg[i][F.n]){const g=R.sg[i][F.n];for(const q of span(P,g,0,g.t.length))box(q,'sg');if(F.b>F.a)for(const q of span(P,g,F.a,F.b))box(q,'wd')}
   R.hits.forEach((h,n)=>{if(h.p!==i)return;try{const g=document.createRange();g.setStart(P.divs[h.a[0]].firstChild,h.a[1]);g.setEnd(P.divs[h.b[0]].firstChild,h.b[1]+1);for(const q of rects(g,P.el)){const d=box(q,'hit'+(n===R.hi?' on':''));if(n===R.hi)P.hot=d}}catch{}});
 }
 function rects(g,el){const b=el.getBoundingClientRect(),o=[];for(const q of g.getClientRects()){const r=[(q.left-b.left)/b.width,(q.top-b.top)/b.height,q.width/b.width,q.height/b.height].map(v=>+v.toFixed(5));if(r[2]<.002||r[3]>.25||r[1]<0||r[1]>1||r[0]>1)continue;if(!o.some(t=>Math.abs(t[0]-r[0])<.004&&Math.abs(t[1]-r[1])<.004&&Math.abs(t[2]-r[2])<.004))o.push(r)}return o}
@@ -94,15 +105,15 @@ function zoom(z,x,y){
   R.z=z;layout();b=P.el.getBoundingClientRect();const e=horiz()?P.s:sc;e.scrollLeft+=b.left+u*b.width-x;e.scrollTop+=b.top+v*b.height-y;
   R.cur=Math.min(where(),R.pg.length-1);sync();send('zoom',{z});
 }
-sc.addEventListener('touchstart',e=>{if(e.touches.length===2&&R&&R.doc){const m=mid(e.touches),t=horiz()?R.pg[R.cur].el:fl,b=t.getBoundingClientRect();pin={d:gap(e.touches),m,t,k:1};t.style.transformOrigin=`${m[0]-b.left}px ${m[1]-b.top}px`}},{passive:true});
-sc.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();pin.k=lim(R.z*gap(e.touches)/pin.d)/R.z;pin.t.style.transform=`scale(${pin.k})`}},{passive:false});
-const endPin=()=>{if(!pin)return;const p=pin;pin=null;p.t.style.transform='';tapAt=0;zoom(R.z*p.k,...p.m)};sc.addEventListener('touchend',endPin);sc.addEventListener('touchcancel',endPin);
+sc.addEventListener('touchstart',e=>{if(e.touches.length===2&&R&&R.doc){const m=mid(e.touches),t=horiz()?R.pg[R.cur].el:fl,b=t.getBoundingClientRect();if(live){live.el.remove();live=null}pin={d:gap(e.touches),m,t,k:1,dx:0,dy:0};t.style.transformOrigin=`${m[0]-b.left}px ${m[1]-b.top}px`}},{passive:true});
+sc.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();pin.k=lim(R.z*gap(e.touches)/pin.d)/R.z;const m=mid(e.touches);pin.dx=m[0]-pin.m[0];pin.dy=m[1]-pin.m[1];pin.t.style.transform=`translate(${pin.dx}px,${pin.dy}px) scale(${pin.k})`}},{passive:false});
+const endPin=()=>{if(!pin)return;const p=pin;pin=null;p.t.style.transform='';tapAt=0;zoom(R.z*p.k,...p.m);const e=horiz()?R.pg[R.cur].s:sc;e.scrollLeft-=p.dx;e.scrollTop-=p.dy};sc.addEventListener('touchend',endPin);sc.addEventListener('touchcancel',endPin);
 let tapAt=0,tapT;
-sc.addEventListener('click',e=>{if(!R||!R.doc)return;if(picked()){clearTimeout(tapT);tapAt=0;return}const n=e.timeStamp;if(n-tapAt<300){clearTimeout(tapT);tapAt=0;zoom(R.z>1.05?1:2.2,e.clientX,e.clientY)}else{tapAt=n;tapT=setTimeout(()=>send('tap'),300)}});
+sc.addEventListener('click',e=>{if(!R||!R.doc)return;if(tool)return;if(picked()){clearTimeout(tapT);tapAt=0;return}const n=e.timeStamp;if(n-tapAt<300){clearTimeout(tapT);tapAt=0;zoom(R.z>1.05?1:2.2,e.clientX,e.clientY)}else{tapAt=n;const x=e.clientX,y=e.clientY;tapT=setTimeout(()=>tapAtPoint(x,y),R.segTap?160:300)}});
 
 /* البحث: يتجاهل التشكيل وأشكال الألف والياء والتاء */
 function norm(t){let s='';const m=[];for(let i=0;i<t.length;i++)for(let c of t[i].normalize('NFKC').toLowerCase()){if(/[\u064b-\u065f\u0670\u0640\u200e\u200f]/.test(c))continue;c=/[أإآٱ]/.test(c)?'ا':c==='ى'?'ي':c==='ة'?'ه':/\s/.test(c)?' ':c;s+=c;m.push(i)}return{s,m}}
-async function text(r,i){if(r.tx[i])return r.tx[i];const c=await(await r.doc.getPage(i+1)).getTextContent();let s='';const m=[];c.items.filter(x=>x.str!==undefined).forEach((it,k)=>{const n=norm(it.str);s+=n.s;n.m.forEach(o=>m.push([k,o]));if(n.s&&!n.s.endsWith(' ')){s+=' ';m.push(null)}});return r.tx[i]={s,m}}
+async function text(r,i){if(r.tx[i])return r.tx[i];const c=await textOf(await r.doc.getPage(i+1));let s='';const m=[];c.items.filter(x=>x.str!==undefined).forEach((it,k)=>{const n=norm(it.str);s+=n.s;n.m.forEach(o=>m.push([k,o]));if(n.s&&!n.s.endsWith(' ')){s+=' ';m.push(null)}});return r.tx[i]={s,m}}
 let fk=0;const count=x=>send('hits',{i:R.hi+1,n:R.hits.length,...x});
 async function find(q){
   const r=R,k=++fk,s=norm(q).s.trim();if(!r||!r.doc)return;r.hits=[];r.hi=-1;r.pg.forEach((_,i)=>paint(i));if(s.length<2)return count({done:false});
@@ -125,6 +136,131 @@ function lens(el,n,w,h,rad){
   el.style.backdropFilter=`blur(6px) url(#L${n}) saturate(1.8)`;
 }
 
+/* ===== تقسيم الصفحة إلى جمل بترتيب القراءة الصحيح ===== */
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);let aux=null;
+const AR=/[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]/,LT=/[A-Za-z\u00c0-\u024f]/,cnt=(t,x)=>{let n=0;for(const c of t)if(x.test(c))n++;return n};
+const MK=/[\u064b-\u065f\u0670]/;
+const ABB=/(^|[\s(])([A-Za-z]|[\u0621-\u064a]{1,2}|Dr|Mr|Mrs|Ms|Prof|vs|No|Fig|St|e\.g|i\.e|etc|al)\.$/;
+function segItems(items){
+  const lines=[];let L=null;
+  items.forEach((it,k)=>{const t=it.transform,h=Math.hypot(t[2],t[3])||it.height||10,w=it.width||0;if(!it.str)return;if(Math.abs(t[1])>Math.abs(t[0])*.3)return;
+    const x=t[4],y=t[5],sp=!it.str.trim();
+    if(L&&Math.abs(y-L.y)<.55*Math.max(h,L.h)&&x<L.x1+3.5*L.h&&x+w>L.x0-3.5*L.h){L.it.push({k,x,w,s:it.str,h});if(!sp){L.x0=Math.min(L.x0,x);L.x1=Math.max(L.x1,x+w);L.h=Math.max(L.h,h)}}
+    else if(!sp)lines.push(L={y,h,x0:x,x1:x+w,it:[{k,x,w,s:it.str,h}]})});
+  const out=[];
+  for(const l of lines){
+    const all=l.it.map(x=>x.s).join('');l.rtl=cnt(all,AR)>=cnt(all,LT)&&AR.test(all);
+    if(l.it.length>1){
+      l.it.sort((a,b)=>l.rtl?(b.x+b.w)-(a.x+a.w)||a.k-b.k:a.x-b.x||a.k-b.k);
+      const strong=x=>l.rtl?!AR.test(x.s)&&/[A-Za-z0-9\u0660-\u0669]/.test(x.s):AR.test(x.s),other=x=>l.rtl?AR.test(x.s):LT.test(x.s);
+      for(let i=0;i<l.it.length;i++)if(strong(l.it[i])){let j=i;for(let q=i+1;q<l.it.length&&!other(l.it[q]);q++)if(strong(l.it[q]))j=q;if(j>i){l.it.splice(i,j-i+1,...l.it.slice(i,j+1).reverse());i=j}}
+    }
+    let s='';const m=[];let p=null;l.it=l.it.filter(x=>x.s.trim()||x.w>.13*l.h);
+    for(const x of l.it){if(p&&s&&!/\s$/.test(s)&&!/^\s/.test(x.s)&&!MK.test(x.s[0])){const g=Math.max(p.x,x.x)-Math.min(p.x+p.w,x.x+x.w);if(g>(MK.test(s[s.length-1])?.24:.14)*l.h){s+=' ';m.push(null)}}
+      for(let i=0;i<x.s.length;i++)for(const c of x.s[i].normalize('NFKC')){if(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0000-\u0008]/.test(c))continue;s+=/\s/.test(c)?' ':c;m.push([x.k,i])}p=x}
+    if(!s.trim()||/^[\s\d\u0660-\u0669\-–—|•·./]+$/.test(s)&&s.trim().length<8)continue;
+    if(l.rtl)s=s.replace(/\)([^()]*)\(/g,'($1)').replace(/\]([^\[\]]*)\[/g,'[$1]');l.s=s;l.m=m;out.push(l);
+  }
+  /* فقرات: المسافة المعتادة بين السطور وعرض العمود من الصفحة نفسها */
+  const ds=[];for(let i=1;i<out.length;i++){const d=out[i-1].y-out[i].y,h=Math.max(out[i].h,out[i-1].h);if(d>.6*h&&d<3.4*h)ds.push(d/h)}ds.sort((a,b)=>a-b);const nd=ds.length>2?ds[ds.length>>1]:1.5;
+  const colW=l=>Math.max(...out.filter(q=>q.x0<l.x1&&q.x1>l.x0&&Math.abs(q.h-l.h)<.18*l.h).map(q=>q.x1-q.x0));
+  const paras=[];let P=null,last=null;
+  for(const l of out){
+    const end=last&&/[.!?؟:…]["'»)”\]]*\s*$/.test(last.s),dy=last?last.y-l.y:0,big=last&&Math.abs(l.h-last.h)>.18*Math.max(l.h,last.h);
+    const bullet=/^\s*([•▪●◦■\-–]\s|\(?[\d\u0660-\u0669]{1,3}[.)\-]\s)/.test(l.s),jump=last&&(dy<-l.h||dy>1.32*nd*Math.max(l.h,last.h));
+    const lw=last&&(last.x1-last.x0)/colW(last),short=last&&P&&(end&&lw<.82||lw<.6);
+    if(!P||big||bullet||short||l.rtl!==last.rtl&&(end||lw<.8)||(jump&&(end||dy>0)))paras.push(P={ls:[],s:'',m:[]});
+    if(P.s){if(!l.rtl&&/[a-z]-\s*$/.test(P.s)&&/^\s*[a-z]/.test(l.s)){const c=P.s.replace(/-\s*$/,'').length;P.s=P.s.slice(0,c);P.m.length=c}else if(!/\s$/.test(P.s)){P.s+=' ';P.m.push(null)}}
+    P.s+=l.s;P.m.push(...l.m);P.ls.push(l);last=l;
+  }
+  /* جمل */
+  const segs=[];
+  paras.forEach((p,pi)=>{
+    const add=(a,b)=>{while(a<b&&/[\s•▪●◦■]/.test(p.s[a]))a++;while(b>a&&p.s[b-1]===' ')b--;if(b<=a||!/[\p{L}\p{N}]/u.test(p.s.slice(a,b)))return;const t=p.s.slice(a,b),n=cnt(t,AR),e=cnt(t,LT);segs.push({t,m:p.m.slice(a,b),l:n>=e&&n?'ar':'en',p:pi})};
+    let a=0;const re=/[.!?؟؛…]+["'»)”\]]*(?=\s|$)/g;let x;
+    const cut=(a,b)=>{while(b-a>300){const w=p.s.slice(a,a+260);let k=Math.max(w.lastIndexOf('، '),w.lastIndexOf(', '),w.lastIndexOf(': '));if(k<90)k=w.lastIndexOf(' ');if(k<40)k=259;add(a,a+k+1);a+=k+1}add(a,b)};
+    while(x=re.exec(p.s)){const e=x.index+x[0].length;if(x[0]==='.'&&ABB.test(p.s.slice(Math.max(a,e-8),e)))continue;if(e-a<4&&e<p.s.length)continue;cut(a,e);a=e}
+    if(a<p.s.length)cut(a,p.s.length);
+  });
+  return segs;
+}
+async function segsOf(r,i){if(r.sg[i])return r.sg[i];const c=await textOf(await r.doc.getPage(i+1));return r.sg[i]=segItems(c.items.filter(x=>x.str!==undefined))}
+function span(P,g,a,b){const by=new Map;for(let i=a;i<Math.min(b,g.m.length);i++){const q=g.m[i];if(!q)continue;const e=by.get(q[0]);e?(e[0]=Math.min(e[0],q[1]),e[1]=Math.max(e[1],q[1])):by.set(q[0],[q[1],q[1]])}const o=[];
+  for(const[k,[x,y]]of by){const n=P.divs[k]&&P.divs[k].firstChild;if(!n)continue;try{const g=document.createRange();g.setStart(n,Math.min(x,n.length));g.setEnd(n,Math.min(y+1,n.length));o.push(...rects(g,P.el))}catch{}}return o}
+const pageAt=(x,y)=>{for(let i=Math.max(0,R.cur-3);i<Math.min(R.pg.length,R.cur+4);i++){const b=R.pg[i].el.getBoundingClientRect();if(x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)return{i,b,P:R.pg[i],u:(x-b.left)/b.width,v:(y-b.top)/b.height}}return null};
+const inside=(rs,h,px)=>rs.some(q=>h.u>=q[0]-px/h.b.width&&h.u<=q[0]+q[2]+px/h.b.width&&h.v>=q[1]-px/h.b.height&&h.v<=q[1]+q[3]+px/h.b.height);
+async function tapAtPoint(x,y){
+  const r=R;if(!r)return;const h=pageAt(x,y);
+  if(h&&h.P.divs){
+    if(r.segTap){const g=await segsOf(r,h.i);if(R!==r)return;for(let n=0;n<g.length;n++)if(inside(span(h.P,g[n],0,g[n].t.length),h,5))return send('segTap',{id:r.id,i:h.i,n})}
+    const k=r.hl.find(q=>q.p===h.i&&inside(q.r,h,6));if(k)return send('hlTap',{id:r.id,i:k.i});
+  }
+  send('tap');
+}
+
+/* ===== الكتابة بالإصبع والتوقيع =====
+   كل خط: {i رقم, g مجموعة, p صفحة, c لون, w سمك, o شفافية, q نقاط بوحدة 1/1000 من عرض الصفحة} */
+let tool=null,live=null,placing=null;const NS='http://www.w3.org/2000/svg';
+const path=q=>{if(q.length<4)return'';if(q.length===4||q.length===2)return`M${q[0]} ${q[1]}L${q[q.length-2]} ${q[q.length-1]+.01}`;let d=`M${q[0]} ${q[1]}`;for(let i=2;i<q.length-2;i+=2)d+=`Q${q[i]} ${q[i+1]} ${(q[i]+q[i+2])/2} ${(q[i+1]+q[i+3])/2}`;return d+`L${q[q.length-2]} ${q[q.length-1]}`};
+const mk=s=>{const e=document.createElementNS(NS,'path');e.setAttribute('d',path(s.q));e.setAttribute('stroke',s.c);e.setAttribute('stroke-width',s.w);if(s.o<1)e.setAttribute('stroke-opacity',s.o);return e};
+function layer(P){let e=P.el.querySelector('.ink');if(!e){e=document.createElementNS(NS,'svg');e.setAttribute('class','ink');e.setAttribute('viewBox',`0 0 1000 ${1000*P.a}`);e.setAttribute('preserveAspectRatio','none');P.el.append(e)}return e}
+function drawInk(i){const P=R&&R.pg[i];if(!P||!P.divs)return;const L=R.ink.filter(s=>s.p===i),o=P.el.querySelector('.ink');if(!L.length&&!o)return;layer(P).replaceChildren(...L.map(mk))}
+const did=u=>{R.undo.push(u);if(R.undo.length>60)R.undo.shift();send('undo',{n:R.undo.length})};
+function erase(h){const x=h.u*1000,y=h.v*1000*h.P.a,near=14;const hit=R.ink.find(s=>{if(s.p!==h.i)return false;const t=near+s.w/2;for(let k=0;k<s.q.length;k+=2){const ax=s.q[k],ay=s.q[k+1],bx=s.q[k+2]??ax,by=s.q[k+3]??ay,L=(bx-ax)**2+(by-ay)**2,f=L?Math.max(0,Math.min(1,((x-ax)*(bx-ax)+(y-ay)*(by-ay))/L)):0;if(Math.hypot(x-ax-f*(bx-ax),y-ay-f*(by-ay))<t)return true}return false});
+  if(!hit)return;const del=R.ink.filter(s=>s.i===hit.i||hit.g&&s.g===hit.g);R.ink=R.ink.filter(s=>!del.includes(s));did({del});send('ink',{id:R.id,del:del.map(s=>s.i)});drawInk(h.i)}
+sc.addEventListener('pointerdown',e=>{if(!tool||!tool.t||placing||!R||!e.isPrimary)return;const h=pageAt(e.clientX,e.clientY);if(!h||!h.P.divs)return;e.preventDefault();if(tool.t==='erase'){live={er:1,el:{remove(){}}};return erase(h)}
+  const s={i:uid(),p:h.i,c:tool.c,w:tool.w,o:tool.o||1,q:[+(h.u*1000).toFixed(1),+(h.v*1000*h.P.a).toFixed(1)]};live={s,P:h.P,el:mk(s)};layer(h.P).append(live.el)});
+sc.addEventListener('pointermove',e=>{if(!live||!e.isPrimary)return;if(live.er){const h=pageAt(e.clientX,e.clientY);return h&&h.P.divs&&erase(h)}const b=live.P.el.getBoundingClientRect(),q=live.s.q;for(const v of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const x=+((v.clientX-b.left)/b.width*1000).toFixed(1),y=+((v.clientY-b.top)/b.width*1000).toFixed(1);if(Math.hypot(x-q[q.length-2],y-q[q.length-1])>1.6)q.push(x,y)}live.el.setAttribute('d',path(q))});
+const endStroke=()=>{if(!live)return;const l=live;live=null;if(l.er)return;if(l.s.q.length===2)l.s.q.push(l.s.q[0]+.1,l.s.q[1]);l.el.setAttribute('d',path(l.s.q));R.ink.push(l.s);did({add:[l.s.i]});send('ink',{id:R.id,add:[l.s]})};
+sc.addEventListener('pointerup',endStroke);sc.addEventListener('pointercancel',()=>{if(live){live.el.remove();live=null}});
+/* التوقيع: q بوحدة 1/1000 من عرض التوقيع، a نسبة الارتفاع */
+function place(sig){placeEnd(false);const i=R.cur,P=R.pg[i],pb=P.el.getBoundingClientRect(),w=.42,h=w*sig.a,mid=Math.min(.9,Math.max(.1,(sc.clientHeight*.42-pb.top)/pb.height));
+  const d=document.createElement('div');d.className='box';d.innerHTML=`<svg viewBox="0 0 1000 ${1000*sig.a}"></svg><i></i>`;d.firstChild.append(...sig.s.map(q=>mk({q,c:sig.c,w:sig.w,o:1})));P.el.append(d);
+  placing={sig,i,P,d,x:(1-w)/2,y:Math.max(0,mid*P.a-h/2),w};const show=()=>{const z=placing;d.style.left=z.x*100+'%';d.style.top=z.y/P.a*100+'%';d.style.width=z.w*100+'%';d.style.height=z.w*sig.a/P.a*100+'%'};show();
+  let st=null;d.onpointerdown=e=>{e.preventDefault();e.stopPropagation();d.setPointerCapture(e.pointerId);st={x:e.clientX,y:e.clientY,o:{...placing},rs:e.target.tagName==='I'}};
+  d.onpointermove=e=>{if(!st)return;const b=P.el.getBoundingClientRect(),dx=(e.clientX-st.x)/b.width,dy=(e.clientY-st.y)/b.width,z=placing;if(st.rs)z.w=Math.max(.08,Math.min(1-st.o.x,st.o.w+dx));else{z.x=Math.max(0,Math.min(1-z.w,st.o.x+dx));z.y=Math.max(0,Math.min(P.a-z.w*sig.a,st.o.y+dy))}show()};d.onpointerup=d.onpointercancel=()=>st=null}
+function placeEnd(ok){const z=placing;placing=null;if(!z)return;z.d.remove();if(!ok||!R)return;const g=uid(),add=z.sig.s.map(q=>({i:uid(),g,p:z.i,c:z.sig.c,w:+(z.sig.w*z.w).toFixed(2),o:1,q:q.map((v,k)=>+(k%2?z.y*1000+v*z.w:z.x*1000+v*z.w).toFixed(1))}));R.ink.push(...add);did({add:add.map(s=>s.i)});send('ink',{id:R.id,add});drawInk(z.i)}
+
+/* ===== إنشاء ملفات PDF: تصدير، دمج، تقسيم، صور ===== */
+const L=()=>window.PDFLib;let jobs=Promise.resolve();
+function job(key,f){jobs=jobs.then(async()=>{try{const u=await f(),N=1500000;let s=0;do{const e=Math.min(u.length,s+N);let t='';for(let i=s;i<e;i+=32766)t+=String.fromCharCode.apply(null,u.subarray(i,Math.min(e,i+32766)));send('out',{key,b:btoa(t),last:e>=u.length});s=e;await new Promise(r=>setTimeout(r))}while(s<u.length)}catch(e){send('out',{key,error:/encrypt|password/i.test(String(e&&(e.name+e.message)))?'locked':'bad'})}})}
+const openLib=async b=>{try{return await L().PDFDocument.load(b,{updateMetadata:false})}catch(e){if(/encrypt/i.test(String(e)))return L().PDFDocument.load(b,{password:'',updateMetadata:false});throw e}};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),f2=v=>v.toFixed(2);
+async function exportPdf({url,hl,ink}){
+  const b=await bytes(url),doc=await openLib(b.slice(0)),view=await lib.getDocument({data:new Uint8Array(b),isEvalSupported:false}).promise,{PDFName:N,PDFHexString:X,PDFString}=L(),cx=doc.context,pages=doc.getPages();
+  const now=PDFString.fromDate(new Date);
+  const need=new Set([...hl,...ink].map(x=>x.p));
+  for(const i of need){
+    const page=pages[i];if(!page)continue;const v=(await view.getPage(i+1)).getViewport({scale:1}),pt=(x,y)=>v.convertToPdfPoint(x*v.width,y*v.width);
+    const annot=(d,pts,ops,pad,ca,mult)=>{const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),rect=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad];
+      const ap=cx.register(cx.stream('/G gs '+ops,{Type:'XObject',Subtype:'Form',BBox:rect,Resources:{ExtGState:{G:{CA:ca,ca,BM:mult?'Multiply':'Normal'}}}}));
+      page.node.addAnnot(cx.register(cx.obj({Type:'Annot',Rect:rect,F:4,CA:ca,M:now,NM:X.fromText(uid()),P:page.ref,AP:{N:ap},...d})))};
+    for(const h of hl)if(h.p===i){const c=rgb(COL[h.c]),q=[],pts=[];let ops=`${c.map(f2).join(' ')} rg `;const ya=v.height/v.width;
+      for(const r of h.r){const a=pt(r[0],r[1]*ya),b2=pt(r[0]+r[2],r[1]*ya),c2=pt(r[0],(r[1]+r[3])*ya),d=pt(r[0]+r[2],(r[1]+r[3])*ya);pts.push(a,b2,c2,d);q.push(...a,...b2,...c2,...d);ops+=`${f2(a[0])} ${f2(a[1])} m ${f2(b2[0])} ${f2(b2[1])} l ${f2(d[0])} ${f2(d[1])} l ${f2(c2[0])} ${f2(c2[1])} l h f `}
+      annot({Subtype:'Highlight',C:c,QuadPoints:q,...(h.n?{Contents:X.fromText(h.n)}:{})},pts,ops,1,1,true)}
+    for(const s of ink)if(s.p===i){const p=[];for(let k=0;k<s.q.length;k+=2)p.push(pt(s.q[k]/1000,s.q[k+1]/1000));const o=pt(0,0),e=pt(1,0),w=s.w/1000*Math.hypot(e[0]-o[0],e[1]-o[1]),c=rgb(s.c);
+      let ops=`${c.map(f2).join(' ')} RG ${f2(w)} w 1 J 1 j ${f2(p[0][0])} ${f2(p[0][1])} m `,cur=p[0];for(let k=1;k<p.length-1;k++){const m=[(p[k][0]+p[k+1][0])/2,(p[k][1]+p[k+1][1])/2],a=[cur[0]+2/3*(p[k][0]-cur[0]),cur[1]+2/3*(p[k][1]-cur[1])],b3=[m[0]+2/3*(p[k][0]-m[0]),m[1]+2/3*(p[k][1]-m[1])];ops+=[...a,...b3,...m].map(f2).join(' ')+' c ';cur=m}
+      const z=p[p.length-1];ops+=`${f2(z[0])} ${f2(z[1])} l S`;annot({Subtype:'Ink',C:c,InkList:[p.flat()],BS:{W:w}},p,ops,w+1,s.o||1,s.o<1)}
+  }
+  view.destroy();return doc.save();
+}
+async function build(parts){const out=await L().PDFDocument.create();for(const x of parts){const d=await openLib(await bytes(x.url)),idx=x.pages||d.getPageIndices();for(const p of await out.copyPages(d,idx))out.addPage(p)}return out.save()}
+async function photo(url,mode,max){
+  const src=URL.createObjectURL(new Blob([await bytes(url)])),im=new Image;im.src=src;try{await im.decode()}finally{URL.revokeObjectURL(src)}
+  const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.max(1,Math.round(im.naturalWidth*k)),h=Math.max(1,Math.round(im.naturalHeight*k)),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+  if(!mode||mode==='none')return c;
+  const D=g.getImageData(0,0,w,h),d=D.data;
+  if(mode==='gray'){for(let i=0;i<d.length;i+=4)d[i]=d[i+1]=d[i+2]=.3*d[i]+.59*d[i+1]+.11*d[i+2]}
+  else{ /* إزالة الظلال: نقسم كل نقطة على إضاءة الورقة حولها */
+    const sw=Math.max(2,Math.round(w/24)),sh=Math.max(2,Math.round(h/24)),mx=new Float32Array(sw*sh);
+    for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){const i=(y*w+x)*4,l=.3*d[i]+.59*d[i+1]+.11*d[i+2],j=Math.min(sh-1,y*sh/h|0)*sw+Math.min(sw-1,x*sw/w|0);if(l>mx[j])mx[j]=l}
+    let a=mx;for(let n=0;n<3;n++){const b=new Float32Array(sw*sh);for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){let t=0,q=0;for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){const X=x+u,Y=y+v;if(X>=0&&Y>=0&&X<sw&&Y<sh){t+=a[Y*sw+X];q++}}b[y*sw+x]=t/q}a=b}
+    for(let y=0;y<h;y++){const fy=Math.max(0,Math.min(sh-1.001,(y+.5)*sh/h-.5)),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.max(0,Math.min(sw-1.001,(x+.5)*sw/w-.5)),x0=fx|0,tx=fx-x0,p=y0*sw+x0,bg=Math.max(40,(a[p]*(1-tx)+a[p+1]*tx)*(1-ty)+(a[p+sw]*(1-tx)+a[p+sw+1]*tx)*ty),i=(y*w+x)*4;
+      const f=v=>{v=v/bg;v=(v-.28)/.6;return v<0?0:v>1?255:v*255};if(mode==='bw'){const l=(.3*d[i]+.59*d[i+1]+.11*d[i+2])/bg,v=l>.76?255:l<.58?0:(l-.58)/.18*255;d[i]=d[i+1]=d[i+2]=v}else{d[i]=f(d[i]);d[i+1]=f(d[i+1]);d[i+2]=f(d[i+2])}}}}
+  g.putImageData(D,0,0);return c;
+}
+async function images(list,{mode,size}){const out=await L().PDFDocument.create();for(const u of list){const c=await photo(u,mode,2300),j=await out.embedJpg(c.toDataURL('image/jpeg',mode==='bw'?.72:.84)),land=c.width>c.height;let W,H;if(size==='a4'){W=land?841.89:595.28;H=land?595.28:841.89}else{const k=(land?841.89:595.28)/c.width;W=c.width*k;H=c.height*k}const k=Math.min(W/c.width,H/c.height),w=c.width*k,h=c.height*k;out.addPage([W,H]).drawImage(j,{x:(W-w)/2,y:(H-h)/2,width:w,height:h});c.width=c.height=0}return out.save()}
+
 let tq=Promise.resolve();
 window.E={
   look(o){Object.assign(S,o);root.classList.toggle('dark',!!S.dark);root.classList.toggle('solid',!!S.solid);root.dataset.tint=S.tint;root.style.setProperty('--pt',S.pt+'px');root.style.setProperty('--pb',S.pb+'px');
@@ -134,7 +270,7 @@ window.E={
   async probe(key,url){try{const d=await load(url,key),p=await shot(await d.getPage(1),360),pages=d.numPages;d.destroy();send('probe',{key,pages,thumb:p})}catch(e){send('probe',{key,error:e&&e.name==='Cancel'?'cancel':'bad'})}},
   password(v){const p=pass;pass=null;if(p)v==null?p.no():p.cb(v)},
   async open(o){
-    E.close();const me=R={id:o.id,doc:null,z:1,cur:o.page-1,flow:S.flow,pg:[],tx:[],hits:[],hi:-1,hl:o.hl||[]};
+    E.close();tool=null;sc.classList.remove('draw');const me=R={id:o.id,doc:null,z:1,cur:o.page-1,flow:S.flow,pg:[],tx:[],sg:[],ink:o.ink||[],undo:[],fo:null,hits:[],hi:-1,hl:o.hl||[]};
     try{
       const doc=await load(o.url,o.id);if(R!==me)return doc.destroy();me.doc=doc;
       const v=(await doc.getPage(1)).getViewport({scale:1}),a=v.height/v.width;
@@ -149,10 +285,22 @@ window.E={
   close(){fk++;clearTimeout(tapT);getSelection().removeAllRanges();const r=R;R=null;if(r){r.pg.forEach(P=>P.task&&P.task.cancel());r.doc&&r.doc.destroy()}fl.innerHTML='';sc.scrollTop=sc.scrollLeft=0},
   go(n){goTo(n-1)},find(q){if(R)find(q)},step(d){if(R)step(R.hi+d)},endFind(){if(!R)return;fk++;R.hits=[];R.hi=-1;R.pg.forEach((_,i)=>paint(i))},
   zoomBy(d){if(R)zoom(R.z+d,innerWidth/2,innerHeight/3)},
-  mark(c){if(!held||!R)return;const add=[];R.pg.forEach((P,p)=>{if(!P.divs||!held.g.intersectsNode(P.el))return;const r=rects(held.g,P.el);if(r.length)add.push({p,c,r,t:held.t.slice(0,160)})});R.hl.push(...add);add.forEach(h=>paint(h.p));getSelection().removeAllRanges();held=null;send('marked',{id:R.id,add})},
+  mark(c,note){if(!held||!R)return;const add=[];R.pg.forEach((P,p)=>{if(!P.divs||!held.g.intersectsNode(P.el))return;const r=rects(held.g,P.el);if(r.length)add.push({i:uid(),p,c,r,t:held.t.slice(0,300)})});R.hl.push(...add);add.forEach(h=>paint(h.p));getSelection().removeAllRanges();held=null;send('marked',{id:R.id,add,note:!!note})},
   copy(){if(held)send('copy',{text:held.t});getSelection().removeAllRanges();held=null},
   setHl(hl){if(!R)return;R.hl=hl;R.pg.forEach((_,i)=>paint(i))},
-  thumb(i){const r=R;tq=tq.then(async()=>{if(!r||R!==r)return;send('thumb',{id:r.id,i,d:await shot(await r.doc.getPage(i+1),200)})}).catch(()=>{})}
+  thumb(id,url,i){tq=tq.then(async()=>{let d=R&&R.id===id&&R.doc;if(!d){if(!aux||aux.id!==id){if(aux){aux.doc.destroy();aux=null}aux={id,doc:await load(url,id)}}d=aux.doc}send('thumb',{id,i,d:await shot(await d.getPage(i+1),200)})}).catch(()=>{})},
+  freeThumbs(){tq=tq.then(()=>{if(aux){aux.doc.destroy();aux=null}})},
+  async segs(i){const r=R;if(!r||!r.doc)return;let g=[];try{g=await segsOf(r,i)}catch{}if(R===r)send('segs',{id:r.id,i,items:g.map(x=>({t:x.t,l:x.l,p:x.p}))})},
+  segTap(on){if(R)R.segTap=on},
+  async focus(i,n,a,b){const r=R;if(!r||!r.doc)return;const o=r.fo;r.fo=i==null?null:{i,n,a:a||0,b:b||0};if(o&&(!r.fo||o.i!==i))paint(o.i);if(i==null)return;await segsOf(r,i);if(R!==r||!r.fo||r.fo.i!==i)return;
+    if(i!==r.cur&&!(o&&o.i===i))goTo(i);const P=r.pg[i],f=r.fo;for(let t=0;t<80&&!P.divs;t++)await new Promise(q=>setTimeout(q,50));if(R!==r||r.fo!==f)return;paint(i);
+    if(!o||o.i!==i||o.n!==n){const e=P.el.querySelector('.sg');if(e){const q=e.getBoundingClientRect(),h=sc.clientHeight;if(q.top<(S.pt||0)+10||q.bottom>h-(S.pb||0)-10){const k=horiz()?P.s:sc;k.scrollBy({top:q.top-(S.pt||0)-Math.max(20,h*.12),behavior:'smooth'})}}}},
+  setInk(ink){if(!R)return;R.ink=ink;R.pg.forEach((_,i)=>drawInk(i))},
+  draw(o){tool=o;sc.classList.toggle('draw',!!o);if(!o&&placing)E.placeEnd(false)},
+  undo(){const r=R;if(!r||!r.undo.length)return;const u=r.undo.pop();if(u.add){r.ink=r.ink.filter(x=>!u.add.includes(x.i));send('ink',{id:r.id,del:u.add})}else{r.ink.push(...u.del);send('ink',{id:r.id,add:u.del})}r.pg.forEach((_,i)=>drawInk(i));send('undo',{n:r.undo.length})},
+  place(sig){place(sig)},placeEnd(ok){placeEnd(ok)},
+  exportPdf(key,o){job(key,()=>exportPdf(o))},build(key,parts){job(key,()=>build(parts))},images(key,list,o){job(key,()=>images(list,o))},
+  async preview(key,url,mode){try{send('preview',{key,d:(await photo(url,mode,500)).toDataURL('image/jpeg',.8)})}catch{send('preview',{key,d:null})}}
 };
 send('ready');
 }

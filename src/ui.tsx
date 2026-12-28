@@ -7,9 +7,13 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 export const RTL = Platform.OS === 'web' || I18nManager.isRTL;
 export type VRef = ComponentRef<typeof View>;
 export type Mode = 'auto' | 'light' | 'dark';
-export type Settings = { mode: Mode; solid: boolean; tint: 'white' | 'sepia' | 'night'; flow: 'v' | 'rtl' | 'ltr' };
-export type Book = { id: string; name: string; size: number; pages: number; added: number; opened: number; page: number; fav: boolean; marks: number[]; hl: Hl[] };
-export type Hl = { p: number; c: number; r: number[][]; t: string };
+export type Settings = { mode: Mode; solid: boolean; tint: 'white' | 'sepia' | 'night'; flow: 'v' | 'rtl' | 'ltr'; rate: number; voiceAr?: string; voiceEn?: string; trFrom: string; trTo: string; sigs: Signature[] };
+export type Signature = { a: number; c: string; w: number; s: number[][] };
+export type Stroke = { i: string; g?: string; p: number; c: string; w: number; o: number; q: number[] };
+export type Folder = { id: string; name: string };
+export type Seg = { t: string; l: 'ar' | 'en'; p: number };
+export type Book = { id: string; name: string; size: number; pages: number; added: number; opened: number; page: number; fav: boolean; marks: number[]; hl: Hl[]; folder?: string };
+export type Hl = { i: string; n?: string; p: number; c: number; r: number[][]; t: string };
 
 const light = { dark: false, bg: '#ffffff', ink: '#17120f', dim: '#6d6461', red: '#d92d20', fill: '#d92d20', card: '#ffffff', group: '#ffffffc4', soft: 'rgba(118,104,96,0.10)', line: 'rgba(58,42,34,0.12)', pill: 'rgba(58,26,18,0.09)', seg: '#ffffff', sheet: '#fdf7f4', desk: '#ebe5e1', edge: 'rgba(255,255,255,0.85)', tint: 'rgba(255,255,255,0.55)', off: '#d9cfca' };
 const dark: typeof light = { dark: true, bg: '#0c0a0b', ink: '#f8f3f1', dim: '#aba19e', red: '#ff6a5a', fill: '#e5483a', card: '#1d1a1b', group: '#231f20c4', soft: 'rgba(255,255,255,0.09)', line: 'rgba(255,255,255,0.12)', pill: 'rgba(255,255,255,0.14)', seg: '#6a5f5c', sheet: '#211c1e', desk: '#0c0a0b', edge: 'rgba(255,255,255,0.20)', tint: 'rgba(42,36,38,0.55)', off: '#4b4341' };
@@ -81,6 +85,28 @@ const icons: Record<string, ReactNode> = {
   sun: <><Circle cx="12" cy="12" r="4" /><Path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400" /></>,
   pen: <Path d="m4 20 1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500" />,
   share: <Path d="M12 15V3.500M8 7l4-3.500L16 7M7.500 11H5.500v9.500h13V11h-2" />,
+  audio: <><Path d="M4 15v-3a8 8 0 0 1 16 0v3" /><Rect x="3" y="14" width="4.500" height="6.500" rx="1.800" /><Rect x="16.500" y="14" width="4.500" height="6.500" rx="1.800" /></>,
+  play: <Path d="M7.500 4.800v14.400L19 12z" />,
+  pause: <Path d="M8.500 5v14M15.500 5v14" strokeWidth={3.4} />,
+  prev: <Path d="M18 5.500v13L8.500 12zM6 5.500v13" />,
+  next: <Path d="M6 5.500v13l9.500-6.500zM18 5.500v13" />,
+  voice: <><Circle cx="12" cy="8" r="3.800" /><Path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6" /></>,
+  tr: <><Path d="M3.500 6h9M8 3.800V6M11 6c-.6 3.600-3 6.600-6.500 8.300M5.500 8.500c1.200 2.500 3.200 4.300 5.500 5.300" /><Path d="m11.500 20.500 4.300-10 4.300 10M13 17.200h5.700" /></>,
+  marker: <Path d="m8 14 8.500-9.500 3.500 3-8.500 9.500-4 .8zM4 20.500h9" />,
+  erase: <Path d="m4 15 9.500-10 6.500 6-8 8.500H8zM8.500 10.300l6.500 6M12 19.500h8" />,
+  undo: <Path d="M8.500 5 4.500 9l4 4M5 9h9a5.500 5.500 0 0 1 0 11h-3" />,
+  sign: <Path d="M3.500 17c3-1 6-11 8-11s-2.500 10-.5 10 2.500-4 4-4 .5 4 2 4 2-1 3.500-1.500M3.500 20.500h17" />,
+  note: <Path d="M5 4.500h14v11l-4.500 4.500H5zM19 15.500h-4.500V20M8.500 9h7M8.500 12.500h4" />,
+  folder: <Path d="M3.500 6.500a1.500 1.500 0 0 1 1.500-1.500h4.500l2 2.500H19a1.500 1.500 0 0 1 1.500 1.500v8.500a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500z" />,
+  scan: <Path d="M4 8.500V5.500A1.500 1.500 0 0 1 5.500 4h3M15.500 4h3A1.500 1.500 0 0 1 20 5.500v3M20 15.500v3a1.500 1.500 0 0 1-1.500 1.500h-3M8.500 20h-3A1.500 1.500 0 0 1 4 18.500v-3M4 12h16" />,
+  image: <><Rect x="3.500" y="5" width="17" height="14" rx="2.500" /><Circle cx="8.500" cy="10" r="1.600" /><Path d="m4.500 17.500 5-4.500 3 2.500 3-3 4.500 4" /></>,
+  file: <Path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500" />,
+  merge: <Path d="M4 5h5v6H4zM15 5h5v6h-5zM6.500 11v2.500a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2V11M12 15.500V20.500M9.500 18l2.500 2.500 2.500-2.500" />,
+  split: <><Circle cx="6.500" cy="6.500" r="2.500" /><Circle cx="6.500" cy="17.500" r="2.500" /><Path d="M8.500 8 20 17.500M8.500 16 20 6.500" /></>,
+  out: <Path d="M6 3.500h7.500l4.500 4.500V11M6 3.500v17h5M13.500 3.500V8H18M14 17.500h7M18.500 14.500l3 3-3 3" />,
+  save: <Path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 15v4.500h15V15" />,
+  load: <Path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M4.500 15v4.500h15V15" />,
+  check: <Path d="m5 12.500 4.500 4.500L19 7" />,
   bin: <Path d="M4.500 6.500h15M9 6.500v-2h6v2M6.500 6.500 7.500 20h9l1-13.500M10 10.500v5.500M14 10.500v5.500" />,
 };
 export function Icon({ n, size = 24, color, fill }: { n: string; size?: number; color?: string; fill?: boolean }) {
@@ -89,7 +115,7 @@ export function Icon({ n, size = 24, color, fill }: { n: string; size?: number; 
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? k : 'none'} stroke={k} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{icons[n]}</Svg>;
 }
 
-export function Seg<V extends string>({ opts, v, on }: { opts: [V, string][]; v: V; on: (v: V) => void }) {
+export function SegTabs<V extends string>({ opts, v, on }: { opts: [V, string][]; v: V; on: (v: V) => void }) {
   const { c } = useUI();
   return (
     <View style={{ flexDirection: 'row', backgroundColor: c.soft, borderRadius: 22, padding: 3 }}>
@@ -119,6 +145,7 @@ export function Switch({ v, on, label }: { v: boolean; on: () => void; label: st
     </Pressable>
   );
 }
+export const COL = ['#ffe066', '#a8e6a1', '#ffb3c1'];
 export const pagesText = (n: number) => (n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n <= 10 ? n + ' صفحات' : n + ' صفحة');
 export const sizeText = (n: number) => '\u2066' + (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB') + '\u2069';
 export const percent = (b: Book) => (b.pages > 1 ? Math.round(((b.page - 1) / (b.pages - 1)) * 100) : 100);
